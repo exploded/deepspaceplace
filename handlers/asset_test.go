@@ -116,8 +116,8 @@ func TestBaseTemplateEmitsVersionedStylesheet(t *testing.T) {
 }
 
 // Every stylesheet and script in the templates must go through asset, or the
-// immutable header quietly pins it for a week. Photographs are exempt: their
-// bytes never change under a given name, which is what immutable is for.
+// immutable header quietly pins it for a week. Photographs in /images/ are not
+// under /static/: CacheImages gives them a one-day cache instead.
 func TestTemplatesVersionTheirStylesheetsAndScripts(t *testing.T) {
 	var offenders []string
 

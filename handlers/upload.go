@@ -3,6 +3,7 @@ package handlers
 import (
 	"errors"
 	"fmt"
+	"html"
 	"image"
 	"image/jpeg"
 	_ "image/png"
@@ -76,11 +77,21 @@ func HandleAdminUpload(w http.ResponseWriter, r *http.Request) {
 
 	// Sanitise filename: keep only the base name, no path traversal
 	baseName := filepath.Base(header.Filename)
-	destPath := filepath.Join("images", baseName)
+	destPath := filepath.Join(ImagesDir, baseName)
+	shownName := html.EscapeString(baseName)
 
-	// Check if file already exists
-	if _, err := os.Stat(destPath); err == nil {
-		writeUploadResult(w, "warning", fmt.Sprintf("%s already exists — rename the file first", baseName))
+	// An existing file is only overwritten when the admin asked for it, from
+	// the button offered here. The button resends the form, file included.
+	replace := r.FormValue("replace") == "1"
+	_, statErr := os.Stat(destPath)
+	exists := statErr == nil
+	if exists && !replace {
+		w.Write([]byte(`<div class="alert alert-warning mt-2 d-flex align-items-center gap-3" role="alert">` +
+			`<span>` + shownName + ` already exists.</span>` +
+			`<button type="button" class="btn btn-sm btn-warning"` +
+			` hx-post="/admin/upload" hx-include="#upload-form" hx-vals='{"replace": "1"}'` +
+			` hx-encoding="multipart/form-data" hx-target="#upload-result" hx-swap="innerHTML"` +
+			` hx-disable="this">Replace it</button></div>`))
 		return
 	}
 
@@ -91,32 +102,65 @@ func HandleAdminUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Save the original — re-encode as JPEG
-	out, err := os.Create(destPath)
-	if err != nil {
-		writeUploadResult(w, "danger", fmt.Sprintf("Save failed: %v", err))
+	// Save the original — re-encode as JPEG. Written beside the target and
+	// renamed over it, so a failed replace leaves the old photograph intact.
+	if err := writeFileAtomic(destPath, func(f *os.File) error {
+		return jpeg.Encode(f, img, &jpeg.Options{Quality: jpegQuality})
+	}); err != nil {
+		writeUploadResult(w, "danger", fmt.Sprintf("Save failed: %v", html.EscapeString(err.Error())))
 		return
 	}
-	if err := jpeg.Encode(out, img, &jpeg.Options{Quality: jpegQuality}); err != nil {
-		out.Close()
-		os.Remove(destPath)
-		writeUploadResult(w, "danger", fmt.Sprintf("Encode failed: %v", err))
-		return
+
+	verb := "Uploaded"
+	if exists {
+		verb = "Replaced"
 	}
-	out.Close()
 
 	// Generate thumbnail
 	thumbName := thumbFilename(baseName)
-	thumbPath := filepath.Join("images", thumbName)
+	thumbPath := filepath.Join(ImagesDir, thumbName)
 	if err := generateThumbnail(img, thumbPath); err != nil {
 		slog.Error("Thumbnail generation failed", "path", thumbPath, "error", err)
 		// Upload still succeeded, just warn
-		writeUploadResult(w, "warning", fmt.Sprintf("Uploaded %s but thumbnail failed: %v", baseName, err))
+		writeUploadResult(w, "warning", fmt.Sprintf("%s %s but thumbnail failed: %v", verb, shownName, html.EscapeString(err.Error())))
 		return
 	}
 
-	slog.Info("Image uploaded", "file", baseName, "thumb", thumbName)
-	writeUploadResult(w, "success", fmt.Sprintf("Uploaded %s + %s", baseName, thumbName))
+	slog.Info("Image uploaded", "file", baseName, "thumb", thumbName, "replaced", exists)
+	msg := fmt.Sprintf("%s %s + %s", verb, shownName, html.EscapeString(thumbName))
+	if exists {
+		// /images/ is cached for a day (CacheImages), so say how to show the
+		// new file at once. The overlay is drawn from the stored solve: a new
+		// crop or rotation needs a new one, and so does astrometry.net seeing
+		// the new file rather than Cloudflare's copy of the old one.
+		msg += ". Visitors see it within a day; purge both URLs in Cloudflare to show it now," +
+			" and before a re-solve. Re-solve if the framing changed."
+	}
+	writeUploadResult(w, "success", msg)
+}
+
+// writeFileAtomic writes path through a temporary file in the same directory
+// and renames it into place, so readers see the old file or the new one,
+// never a half-written one, and a failed write leaves the old file alone.
+func writeFileAtomic(path string, write func(*os.File) error) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".upload-*.tmp")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name()) // no-op once renamed
+	if err := write(tmp); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	// CreateTemp makes the file 0600. Keep the 0644 that os.Create gave under
+	// the usual umask, so other accounts on the box can still read the photos.
+	if err := os.Chmod(tmp.Name(), 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), path)
 }
 
 func writeUploadResult(w http.ResponseWriter, level, msg string) {
@@ -157,11 +201,7 @@ func generateThumbnail(img image.Image, path string) error {
 	dst := image.NewRGBA(image.Rect(0, 0, thumbWidth, thumbHeight))
 	draw.CatmullRom.Scale(dst, dst.Bounds(), img, cropRect, draw.Over, nil)
 
-	out, err := os.Create(path)
-	if err != nil {
-		return err
-	}
-	defer out.Close()
-
-	return jpeg.Encode(out, dst, &jpeg.Options{Quality: thumbQuality})
+	return writeFileAtomic(path, func(f *os.File) error {
+		return jpeg.Encode(f, dst, &jpeg.Options{Quality: thumbQuality})
+	})
 }

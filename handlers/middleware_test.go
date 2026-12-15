@@ -109,3 +109,15 @@ func serve404(t *testing.T, referer string) string {
 
 	return buf.String()
 }
+
+// Photographs can be replaced in place from the admin page, so /images/ must
+// not be served as immutable.
+func TestCacheImagesExpires(t *testing.T) {
+	h := CacheImages(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/images/m42.jpg", nil))
+	cc := rec.Header().Get("Cache-Control")
+	if cc != "public, max-age=86400" {
+		t.Errorf("Cache-Control = %q", cc)
+	}
+}

@@ -16,7 +16,7 @@
 <div class="card mb-3">
     <div class="card-body">
         <h5 class="card-title">Upload Image</h5>
-        <form hx-post="/admin/upload" hx-target="#upload-result" hx-swap="innerHTML"
+        <form id="upload-form" hx-post="/admin/upload" hx-target="#upload-result" hx-swap="innerHTML"
               hx-encoding="multipart/form-data">
             <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
             <div class="d-flex align-items-end gap-2">

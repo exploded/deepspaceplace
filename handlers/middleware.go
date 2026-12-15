@@ -110,3 +110,14 @@ func CacheStaticAssets(next http.Handler) http.Handler {
 		next.ServeHTTP(w, r)
 	})
 }
+
+// CacheImages serves the photographs in /images/ with a one-day cache and no
+// "immutable". The admin page can replace a photograph under the same name,
+// so a copy held by a browser or Cloudflare must expire: a replacement shows
+// everywhere within a day, or at once after purging its URL in Cloudflare.
+func CacheImages(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "public, max-age=86400")
+		next.ServeHTTP(w, r)
+	})
+}

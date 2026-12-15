@@ -230,7 +230,8 @@ func main() {
 		log.Fatalf("Failed to get working directory: %v", err)
 	}
 	mux.Handle("/static/", http.StripPrefix("/static/", handlers.CacheStaticAssets(http.FileServer(http.Dir(filepath.Join(path, "static"))))))
-	mux.Handle("/images/", handlers.CacheStaticAssets(http.FileServer(http.Dir(path))))
+	// Not immutable: the admin page replaces photographs in place.
+	mux.Handle("/images/", handlers.CacheImages(http.FileServer(http.Dir(path))))
 	mux.Handle("/files/", handlers.CacheStaticAssets(http.FileServer(http.Dir(path))))
 	mux.Handle("/meteor/", http.StripPrefix("/meteor/", handlers.CacheStaticAssets(http.FileServer(http.Dir(filepath.Join(path, "static", "meteor"))))))
 	mux.Handle("/data/", handlers.CacheStaticAssets(http.FileServer(http.Dir(path))))
