@@ -168,20 +168,7 @@ func (w WCS) Deproject(x, y float64) (ra, dec float64) {
 	xi := (up*sinT + right*cosT) / arcsecPerRadian
 	eta := (up*cosT - right*sinT) / arcsecPerRadian
 
-	dec0 := w.Dec0 * math.Pi / 180
-	sinD0, cosD0 := math.Sincos(dec0)
-
-	rho := math.Hypot(xi, eta)
-	if rho < 1e-15 {
-		return normalizeRA(w.RA0), w.Dec0
-	}
-	c := math.Atan(rho)
-	sinC, cosC := math.Sincos(c)
-
-	dec = math.Asin(cosC*sinD0 + eta*sinC*cosD0/rho)
-	ra = w.RA0*math.Pi/180 + math.Atan2(xi*sinC, rho*cosD0*cosC-eta*sinD0*sinC)
-
-	return normalizeRA(ra * 180 / math.Pi), dec * 180 / math.Pi
+	return deprojectTAN(w.RA0, w.Dec0, xi, eta)
 }
 
 // Contains reports whether a pixel position falls within the frame, expanded by

@@ -21,8 +21,19 @@ import (
 const imageBaseURL = "https://deepspaceplace.com/images/"
 
 // astrometryAPIBase is a variable so tests can point the polling loop at a
-// stub. Nothing else reassigns it.
+// stub. Nothing else reassigns it; reach it through novaAPI.
 var astrometryAPIBase = "https://nova.astrometry.net/api"
+
+// novaAPI is the API root to talk to. ASTROMETRY_API_BASE overrides the
+// default, for when nova is down and a stand-in server speaks the same API. It
+// is read on every call rather than once at init because .env is only loaded
+// once main is running.
+func novaAPI() string {
+	if v := strings.TrimRight(os.Getenv("ASTROMETRY_API_BASE"), "/"); v != "" {
+		return v
+	}
+	return astrometryAPIBase
+}
 
 // astrometryClient talks to nova with a timeout, which http.DefaultClient does
 // not have. A hung connection on the default client blocks its poll iteration
@@ -239,7 +250,7 @@ func watchSolve(id string, subID int, wait time.Duration) {
 		// nova by hand, which is exactly what was impossible before.
 		slog.Warn("Gave up waiting on plate solve; job may still complete on nova",
 			"id", id, "sub", subID, "waited", wait,
-			"recover", fmt.Sprintf("%s/submissions/%d", astrometryAPIBase, subID))
+			"recover", fmt.Sprintf("%s/submissions/%d", novaAPI(), subID))
 		markSolveFailed(id)
 	}()
 }
@@ -357,7 +368,9 @@ var solveCellTmpl = template.Must(template.New("solvecell").Parse(
 		` hx-target="#solve-{{.ID}}" hx-swap="innerHTML"></span>` +
 		`{{else if .ID}} <button class="btn btn-sm btn-outline-info" hx-post="/admin/platesolve"` +
 		` hx-vals='{"id": "{{.ID}}"}' hx-target="#solve-{{.ID}}" hx-swap="innerHTML"` +
-		` hx-disabled-elt="this">{{.Button}}</button>{{end}}` +
+		` hx-disabled-elt="this">{{.Button}}</button>` +
+		` <button class="btn btn-sm btn-outline-secondary" hx-get="/admin/pastesolve?id={{.ID}}"` +
+		` hx-target="#solve-{{.ID}}" hx-swap="innerHTML" title="Paste a plate solve from crux">Paste</button>{{end}}` +
 		`{{with .Overlay}}<span id="overlay-{{$.ID}}" hx-swap-oob="true"` +
 		` class="badge {{.BadgeClass}}">{{.BadgeText}}</span>{{end}}`))
 
@@ -458,7 +471,7 @@ func HandleAdminSolveStatus(w http.ResponseWriter, r *http.Request) {
 
 func astrometryLogin(apiKey string) (string, error) {
 	payload := fmt.Sprintf(`{"apikey": "%s"}`, apiKey)
-	resp, err := astrometryClient.PostForm(astrometryAPIBase+"/login", url.Values{
+	resp, err := astrometryClient.PostForm(novaAPI()+"/login", url.Values{
 		"request-json": {payload},
 	})
 	if err != nil {
@@ -538,7 +551,7 @@ func astrometrySubmit(session, imageURL string, scale scaleRange) (int, error) {
 	}
 
 	jsonBytes, _ := json.Marshal(submission)
-	resp, err := astrometryClient.PostForm(astrometryAPIBase+"/url_upload", url.Values{
+	resp, err := astrometryClient.PostForm(novaAPI()+"/url_upload", url.Values{
 		"request-json": {string(jsonBytes)},
 	})
 	if err != nil {
@@ -557,7 +570,7 @@ func astrometrySubmit(session, imageURL string, scale scaleRange) (int, error) {
 }
 
 func astrometryCheckSubmission(subID int) int {
-	resp, err := astrometryClient.Get(fmt.Sprintf("%s/submissions/%d", astrometryAPIBase, subID))
+	resp, err := astrometryClient.Get(fmt.Sprintf("%s/submissions/%d", novaAPI(), subID))
 	if err != nil {
 		return 0
 	}
@@ -577,7 +590,7 @@ func astrometryCheckSubmission(subID int) int {
 }
 
 func astrometryCheckJob(jobID int) string {
-	resp, err := astrometryClient.Get(fmt.Sprintf("%s/jobs/%d", astrometryAPIBase, jobID))
+	resp, err := astrometryClient.Get(fmt.Sprintf("%s/jobs/%d", novaAPI(), jobID))
 	if err != nil {
 		return "unknown"
 	}
@@ -593,7 +606,7 @@ func astrometryCheckJob(jobID int) string {
 }
 
 func astrometryGetCalibration(jobID int) (*calibration, error) {
-	resp, err := astrometryClient.Get(fmt.Sprintf("%s/jobs/%d/calibration/", astrometryAPIBase, jobID))
+	resp, err := astrometryClient.Get(fmt.Sprintf("%s/jobs/%d/calibration/", novaAPI(), jobID))
 	if err != nil {
 		return nil, err
 	}
@@ -603,7 +616,14 @@ func astrometryGetCalibration(jobID int) (*calibration, error) {
 	if err := json.NewDecoder(resp.Body).Decode(&cal); err != nil {
 		return nil, err
 	}
+	cal.derive()
+	return &cal, nil
+}
 
+// derive fills in the field size in arcminutes and the circumscribed radius in
+// degrees from the width and height in arcseconds. Every solve source goes
+// through it, so a pasted solve and a nova solve store the same numbers.
+func (cal *calibration) derive() {
 	if cal.WidthAS > 0 {
 		cal.FieldW = cal.WidthAS / 60.0
 	}
@@ -615,8 +635,6 @@ func astrometryGetCalibration(jobID int) (*calibration, error) {
 		hDeg := cal.FieldH / 60.0
 		cal.Radius = math.Sqrt(wDeg*wDeg+hDeg*hDeg) / 2.0
 	}
-
-	return &cal, nil
 }
 
 func getScaleHint(camera, scope string) float64 {

@@ -146,6 +146,7 @@ func main() {
 	mux.HandleFunc("/admin/upload", handlers.AdminAuth(handlers.HandleAdminUpload))
 	mux.HandleFunc("/admin/platesolve", handlers.AdminAuth(handlers.HandleAdminPlateSolve))
 	mux.HandleFunc("/admin/solvestatus", handlers.AdminAuth(handlers.HandleAdminSolveStatus))
+	mux.HandleFunc("/admin/pastesolve", handlers.AdminAuth(handlers.HandleAdminPasteSolve))
 
 	// Static content pages
 	mux.HandleFunc("/equipment", handlers.StaticPage("equipment.html", "/equipment",

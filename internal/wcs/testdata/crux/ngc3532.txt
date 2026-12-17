@@ -1,0 +1,15 @@
+CRUX-SOLVE 1 / ngc3532.jpg
+NAXIS1  =                 3840 / picture width, pixels
+NAXIS2  =                 2556 / picture height, pixels
+CTYPE1  =           'RA---TAN'
+CTYPE2  =           'DEC--TAN'
+CRVAL1  =        166.408297626 / RA at CRPIX, degrees
+CRVAL2  =        -58.751609230 / Dec at CRPIX, degrees
+CRPIX1  =             1921.000
+CRPIX2  =             1278.000 / FITS rows count up from the bottom
+CD1_1   =   -3.024816762828E-4
+CD1_2   =    3.684761082355E-7
+CD2_1   =    4.104732349436E-7
+CD2_2   =    3.025394319500E-4
+STARS   =                 2617 / stars matched
+RMS     =                 0.64 / arcseconds

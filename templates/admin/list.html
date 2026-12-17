@@ -78,6 +78,12 @@
                     hx-target="#solve-{{.ID}}"
                     hx-swap="innerHTML"
                     hx-disable="this">{{if .Ra.Valid}}Re-solve{{else}}Solve{{end}}</button>
+                {{/* The backup for when nova is down: a solve made in crux. */}}
+                <button class="btn btn-sm btn-outline-secondary"
+                    hx-get="/admin/pastesolve?id={{.ID}}"
+                    hx-target="#solve-{{.ID}}"
+                    hx-swap="innerHTML"
+                    title="Paste a plate solve from crux">Paste</button>
                 {{end}}
             </td>
             <td><span id="overlay-{{.ID}}" class="badge {{.Overlay.BadgeClass}}">{{.Overlay.BadgeText}}</span></td>

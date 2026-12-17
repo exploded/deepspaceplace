@@ -1,0 +1,15 @@
+CRUX-SOLVE 1 / ldn1634.jpg
+NAXIS1  =                 3840 / picture width, pixels
+NAXIS2  =                 2553 / picture height, pixels
+CTYPE1  =           'RA---TAN'
+CTYPE2  =           'DEC--TAN'
+CRVAL1  =         79.941257507 / RA at CRPIX, degrees
+CRVAL2  =         -5.868741806 / Dec at CRPIX, degrees
+CRPIX1  =             1921.000
+CRPIX2  =             1276.500 / FITS rows count up from the bottom
+CD1_1   =    3.009260083932E-4
+CD1_2   =    1.183530117082E-5
+CD2_1   =    1.172625702890E-5
+CD2_2   =   -3.010677401725E-4
+STARS   =                 1615 / stars matched
+RMS     =                 0.65 / arcseconds
